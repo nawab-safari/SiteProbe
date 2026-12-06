@@ -1,0 +1,23 @@
+{
+  "reflected_xss": [
+    "\"><spxss{marker}>"
+  ],
+  "html_injection": [
+    "<sphtmli{marker}>"
+  ],
+  "sqli_error_markers": [
+    "'",
+    "\""
+  ],
+  "crlf_injection": [
+    "spcrlf{marker}\r\nX-SiteProbe-Crlf: injected-{marker}"
+  ],
+  "open_redirect": [
+    "https://evil.com/siteprobe-open-redirect"
+  ],
+  "command_injection": [
+    "; id",
+    "&& id",
+    "| id"
+  ]
+}

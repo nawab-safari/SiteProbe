@@ -12,29 +12,40 @@ from typing import Any
 from urllib.parse import quote_plus, urlparse
 
 from bs4 import BeautifulSoup
+from config import AuditConfig
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
 from cryptography.x509.oid import ExtensionOID
-
-from config import AuditConfig
 from utils.http import HttpClient
 
 WEAK_CIPHER_TOKENS = ("RC4", "DES", "3DES", "NULL", "EXPORT", "MD5", "ANON")
 
 
 def _inspect_tls_with_cryptography(
-    hostname: str, port: int = 443, timeout: float = 10.0
+    hostname: str, port: int = 443, timeout: float = 10.0, verify: bool = True
 ) -> dict[str, Any]:
-    """Perform TLS handshake and parse X.509 certificate with cryptography."""
-    ctx = ssl.create_default_context()
-    with socket.create_connection((hostname, port), timeout=timeout) as sock:
-        with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+    """Perform TLS handshake and parse X.509 certificate with cryptography.
+
+    With verify=False the handshake is made WITHOUT chain/hostname verification
+    so certificate details (expiry, issuer, SANs) can be reported even for
+    broken/self-signed certs; callers must record that trust failed separately.
+    """
+    if verify:
+        ctx = ssl.create_default_context()
+    else:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    with (
+        socket.create_connection((hostname, port), timeout=timeout) as sock,
+        ctx.wrap_socket(sock, server_hostname=hostname) as ssock,
+    ):
             der_cert = ssock.getpeercert(binary_form=True)
             protocol = ssock.version() or "Unknown"
             cipher = ssock.cipher()
 
     cert = x509.load_der_x509_certificate(der_cert, default_backend())
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     not_after = cert.not_valid_after_utc
     days_remaining = (not_after - now).days
 
@@ -62,7 +73,7 @@ def _inspect_tls_with_cryptography(
         "days_remaining": days_remaining,
         "san_domains": san_domains,
         "is_wildcard": is_wildcard,
-        "chain_trusted": True,
+        "chain_trusted": verify,
     }
 
 
@@ -78,18 +89,23 @@ def _check_ocsp_stapling(hostname: str, port: int = 443) -> bool | None:
     try:
         proc = subprocess.run(
             ["openssl", "s_client", "-connect", f"{hostname}:{port}", "-status", "-servername", hostname],
+            check=False,
             input=b"",
             capture_output=True,
             timeout=8,
         )
-        out = proc.stdout.decode("utf-8", errors="ignore")
-        if "OCSP Response Status: successful" in out:
-            return True
-        if "OCSP response: no response sent" in out:
-            return False
-        return False
-    except Exception:
+    except FileNotFoundError:
         return None
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError:
+        return None
+    out = proc.stdout.decode("utf-8", errors="ignore")
+    if "OCSP Response Status: successful" in out:
+        return True
+    if "OCSP response: no response sent" in out:
+        return False
+    return False
 
 
 async def run(
@@ -122,20 +138,58 @@ async def run(
         }
 
     # 1-4 & 10. Certificate validity, chain, TLS version, cipher suites, Wildcard/SAN
+    tls_info: dict[str, Any] | None = None
+    trust_error: Exception | None = None
     try:
         tls_info = await asyncio.to_thread(
-            _inspect_tls_with_cryptography, hostname, port, config.timeout
+            _inspect_tls_with_cryptography, hostname, port, config.timeout, verify=True
         )
+    except Exception as exc:
+        trust_error = exc
+        logger.error("TLS verification failed for %s: %s", hostname, exc)
+        try:
+            tls_info = await asyncio.to_thread(
+                _inspect_tls_with_cryptography, hostname, port, config.timeout, verify=False
+            )
+            logger.info("Unverified TLS probe succeeded for %s (cert details available)", hostname)
+        except Exception as exc2:
+            logger.error("TLS handshake failed entirely for %s: %s", hostname, exc2)
+            tls_info = None
+
+    if tls_info is not None:
         metrics.update(tls_info)
+        cert_validity_check: dict[str, str] | None = None
+        if trust_error is not None:
+            cert_validity_check = {
+                "check": "1. SSL Certificate Validity",
+                "status": "FAIL",
+                "detail": (
+                    f"Certificate NOT trusted: {trust_error}. "
+                    f"(Unverified: expires {tls_info['expires']} "
+                    f"({tls_info['days_remaining']} days), issuer {tls_info['issuer']}.)"
+                ),
+                "recommendation": "Fix the certificate chain: valid CA-issued cert matching the hostname, unexpired.",
+            }
 
         # 1. Certificate validity
         days = tls_info["days_remaining"]
-        if days < 0:
+        if cert_validity_check is not None:
+            findings.append(cert_validity_check)
+        elif days < 0:
             findings.append(
                 {
                     "check": "1. SSL Certificate Validity",
                     "status": "FAIL",
                     "detail": f"Certificate expired {abs(days)} days ago ({tls_info['expires']}).",
+                    "recommendation": "Renew SSL/TLS certificate immediately.",
+                }
+            )
+        elif days <= 0:
+            findings.append(
+                {
+                    "check": "1. SSL Certificate Validity",
+                    "status": "FAIL",
+                    "detail": f"Certificate expires TODAY ({tls_info['expires']}).",
                     "recommendation": "Renew SSL/TLS certificate immediately.",
                 }
             )
@@ -159,14 +213,24 @@ async def run(
             )
 
         # 2. Certificate chain
-        findings.append(
-            {
-                "check": "2. Certificate Chain",
-                "status": "PASS",
-                "detail": f"Trusted CA chain verified (Issuer: {tls_info['issuer']}).",
-                "recommendation": "None.",
-            }
-        )
+        if trust_error is None:
+            findings.append(
+                {
+                    "check": "2. Certificate Chain",
+                    "status": "PASS",
+                    "detail": f"Trusted CA chain verified (Issuer: {tls_info['issuer']}).",
+                    "recommendation": "None.",
+                }
+            )
+        else:
+            findings.append(
+                {
+                    "check": "2. Certificate Chain",
+                    "status": "FAIL",
+                    "detail": f"Chain not trusted: {trust_error}",
+                    "recommendation": "Install the full intermediate chain from your CA and ensure the hostname matches the certificate.",
+                }
+            )
 
         # 3. TLS version
         proto = tls_info["protocol"]
@@ -232,19 +296,28 @@ async def run(
             }
         )
 
-    except Exception as exc:
-        logger.error("TLS inspection failed for %s: %s", hostname, exc)
+    else:
         findings.append(
             {
                 "check": "1. SSL Certificate & Chain",
                 "status": "FAIL",
-                "detail": f"TLS handshake/verification failed: {exc}",
-                "recommendation": "Verify certificate chain and TLS configuration.",
+                "detail": f"TLS handshake failed: {trust_error}",
+                "recommendation": "Verify TLS configuration: reachable on 443, cert installed, TLS 1.2+ enabled.",
             }
         )
 
     # 5. HSTS header & 7. Mixed content
     https_resp = await http.get(config.target_url)
+    if https_resp.response is None:
+        metrics["https_fetch_error"] = https_resp.error
+        findings.append(
+            {
+                "check": "5. HSTS Header",
+                "status": "INFO",
+                "detail": f"HTTPS page fetch failed ({https_resp.error}); HSTS and mixed-content checks skipped.",
+                "recommendation": "Fix TLS trust so security headers can be evaluated (or audit from a browser behind the cert).",
+            }
+        )
     if https_resp.response is not None:
         hsts = https_resp.response.headers.get("Strict-Transport-Security", "")
         max_age_match = re.search(r"max-age=(\d+)", hsts, re.IGNORECASE)
@@ -328,8 +401,19 @@ async def run(
         )
 
     # 8. Certificate Transparency logs (crt.sh)
-    crt_resp = await http.get(f"https://crt.sh/?q={quote_plus(hostname)}&output=json")
-    if crt_resp.response is not None and crt_resp.response.status_code == 200:
+    if getattr(config, "skip_external", False):
+        findings.append(
+            {
+                "check": "8. Certificate Transparency",
+                "status": "INFO",
+                "detail": "Skipped external crt.sh query (--skip-external).",
+                "recommendation": "Query https://crt.sh manually if CT visibility is required.",
+            }
+        )
+        crt_resp = None
+    else:
+        crt_resp = await http.get(f"https://crt.sh/?q={quote_plus(hostname)}&output=json")
+    if crt_resp is not None and crt_resp.response is not None and crt_resp.response.status_code == 200:
         try:
             entries = crt_resp.response.json()
             metrics["ct_log_entries"] = len(entries)
@@ -350,7 +434,7 @@ async def run(
                     "recommendation": "Verify CT logs manually at https://crt.sh.",
                 }
             )
-    else:
+    elif not getattr(config, "skip_external", False):
         findings.append(
             {
                 "check": "8. Certificate Transparency",
@@ -405,7 +489,7 @@ async def run(
 def _calculate_score(findings: list[dict[str, str]]) -> int:
     scored = [f for f in findings if f["status"] != "INFO"]
     if not scored:
-        return 0
+        return 100
     points = 0.0
     for f in scored:
         if f["status"] == "PASS":

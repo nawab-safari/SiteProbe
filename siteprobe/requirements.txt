@@ -3,3 +3,7 @@ httpx>=0.27.0
 beautifulsoup4>=4.12.0
 lxml>=5.0.0
 cryptography>=42.0.0
+dnspython>=2.4.0
+# weasyprint requires system libraries (pango, cairo). If unavailable, SiteProbe
+# falls back to its built-in minimal PDF generator.
+weasyprint>=61.0

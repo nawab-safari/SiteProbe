@@ -1,6 +1,7 @@
 """HTTP security headers audit module (securityheaders.com style)."""
 
 import logging
+import re
 from typing import Any
 
 from config import AuditConfig
@@ -169,7 +170,9 @@ async def run(
     # 5. Permissions-Policy (camera, microphone, geolocation restricted)
     pp = headers.get("Permissions-Policy", "")
     pp_lower = pp.lower()
-    pp_ok = all(feat in pp_lower for feat in ("camera", "microphone", "geolocation"))
+    pp_ok = all(
+        re.search(rf"{feat}\s*=\s*\(\s*\)", pp_lower) for feat in ("camera", "microphone", "geolocation")
+    )
     if pp and pp_ok:
         findings.append(
             _finding(
@@ -193,10 +196,18 @@ async def run(
             )
         )
 
-    # 6. Strict-Transport-Security (includeSubDomains and preload)
+    # 6. Strict-Transport-Security (max-age>=31536000, includeSubDomains, preload)
     hsts = headers.get("Strict-Transport-Security", "")
     hsts_lower = hsts.lower()
-    if hsts and "includesubdomains" in hsts_lower and "preload" in hsts_lower:
+    max_age_match = re.search(r"max-age\s*=\s*(\d+)", hsts_lower)
+    max_age = int(max_age_match.group(1)) if max_age_match else None
+    hsts_strong = (
+        max_age is not None
+        and max_age >= 31536000
+        and "includesubdomains" in hsts_lower
+        and "preload" in hsts_lower
+    )
+    if hsts and hsts_strong:
         findings.append(
             _finding(
                 "6. Strict-Transport-Security",
@@ -208,14 +219,23 @@ async def run(
             )
         )
     elif hsts:
+        problems: list[str] = []
+        if max_age is None:
+            problems.append("missing max-age")
+        elif max_age < 31536000:
+            problems.append(f"weak max-age={max_age} (< 31536000)")
+        if "includesubdomains" not in hsts_lower:
+            problems.append("missing includeSubDomains")
+        if "preload" not in hsts_lower:
+            problems.append("missing preload")
         findings.append(
             _finding(
                 "6. Strict-Transport-Security",
                 "WARN",
                 "MEDIUM",
-                hsts[:60],
-                "includeSubDomains and preload",
-                "Add includeSubDomains and preload directives to HSTS.",
+                f"{hsts[:60]} ({', '.join(problems)})",
+                "max-age>=31536000; includeSubDomains; preload",
+                "Set a strong HSTS: max-age=31536000; includeSubDomains; preload.",
             )
         )
     else:
@@ -327,12 +347,13 @@ def _finding(
 
 
 def _calculate_score(findings: list[dict[str, str]]) -> int:
-    if not findings:
-        return 0
+    scored = [f for f in findings if f["status"] != "INFO"]
+    if not scored:
+        return 100
     points = 0.0
-    for f in findings:
+    for f in scored:
         if f["status"] == "PASS":
             points += 1.0
         elif f["status"] == "WARN":
             points += 0.5
-    return round((points / len(findings)) * 100)
+    return round((points / len(scored)) * 100)

@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-
 DEFAULT_HEADERS: dict[str, str] = {
     "User-Agent": (
         "SiteProbe/1.0 (+https://github.com/nawab-safari/SiteProbe; "
@@ -31,6 +30,8 @@ def normalize_url(url: str) -> str:
     url = url.strip()
     if not url:
         raise ValueError("Target URL cannot be empty.")
+    if any(ch.isspace() for ch in url):
+        raise ValueError(f"Target URL contains whitespace: {url!r}")
     parsed = urlparse(url)
     if not parsed.scheme:
         url = f"https://{url}"
@@ -54,8 +55,24 @@ class AuditConfig:
     report_dir: Path = DEFAULT_REPORT_DIR
     report_formats: list[str] = field(default_factory=lambda: ["html", "json"])
     verbose: bool = False
+    active: bool = False
+    ignore_robots: bool = False
+    psi_api_key: str | None = None
+    skip_external: bool = False
 
     def __post_init__(self) -> None:
         self.target_url = normalize_url(self.target_url)
         self.report_dir = Path(self.report_dir)
         self.report_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def display_url(self) -> str:
+        """Target URL with any userinfo masked — safe for banners/reports/logs."""
+        parsed = urlparse(self.target_url)
+        if parsed.username or parsed.password:
+            host = parsed.hostname or ""
+            netloc = f"***@{host}"
+            if parsed.port:
+                netloc = f"***@{host}:{parsed.port}"
+            return parsed._replace(netloc=netloc).geturl()
+        return self.target_url

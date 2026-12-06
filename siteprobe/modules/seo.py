@@ -2,13 +2,13 @@
 
 import json
 import logging
+import os
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote_plus, urljoin
 
 from bs4 import BeautifulSoup
-
 from config import AuditConfig
 from utils.http import HttpClient
 
@@ -409,9 +409,20 @@ async def run(
         )
 
     # 11 & 12. PageSpeed Insights API (Lighthouse score + Core Web Vitals)
-    psi_url = f"{PAGESPEED_API}?url={quote_plus(url)}&strategy=mobile"
-    psi_resp = await http.get(psi_url)
-    if psi_resp.response is not None and psi_resp.response.status_code == 200:
+    if getattr(config, "skip_external", False):
+        _append_psi_unavailable(
+            findings,
+            "Skipped external PageSpeed Insights call (--skip-external).",
+        )
+        psi_key = None
+        psi_resp = None
+    else:
+        psi_key = config.psi_api_key or os.environ.get("GOOGLE_PSI_KEY")
+        psi_url = f"{PAGESPEED_API}?url={quote_plus(url)}&strategy=mobile"
+        if psi_key:
+            psi_url += f"&key={quote_plus(psi_key)}"
+        psi_resp = await http.get(psi_url)
+    if psi_resp is not None and psi_resp.response is not None and psi_resp.response.status_code == 200:
         try:
             psi_data = psi_resp.response.json()
             lighthouse = psi_data.get("lighthouseResult", {})
@@ -455,7 +466,7 @@ async def run(
         except Exception as exc:
             logger.debug("PageSpeed parse error: %s", exc)
             _append_psi_unavailable(findings, "Failed to parse PageSpeed API response.")
-    else:
+    elif not getattr(config, "skip_external", False):
         _append_psi_unavailable(
             findings,
             "PageSpeed Insights API unreachable or rate-limited in current environment.",
@@ -473,18 +484,34 @@ async def run(
 
 
 def _robots_blocks_googlebot(robots_text: str) -> bool:
-    """Check if robots.txt disallows '/' for '*' or 'Googlebot'."""
+    """Check if robots.txt disallows '/' for '*' or 'Googlebot'.
+
+    robots.txt semantics: a group is one or more consecutive User-agent lines
+    followed by rule lines. A new User-agent line after rules closes the group.
+    """
+    groups: list[tuple[list[str], list[str]]] = []
     current_agents: list[str] = []
+    current_disallows: list[str] = []
     for raw_line in robots_text.splitlines():
         line = raw_line.split("#", 1)[0].strip()
         if not line or ":" not in line:
             continue
         key, val = [part.strip() for part in line.split(":", 1)]
-        if key.lower() == "user-agent":
+        key = key.lower()
+        if key == "user-agent":
+            if current_disallows:
+                groups.append((current_agents, current_disallows))
+                current_agents, current_disallows = [], []
             current_agents.append(val.lower())
-        elif key.lower() == "disallow" and val == "/":
-            if any(a in ("*", "googlebot") for a in current_agents):
-                return True
+        elif key == "disallow" and current_agents:
+            current_disallows.append(val)
+    if current_agents:
+        groups.append((current_agents, current_disallows))
+    for agents, disallows in groups:
+        if any(agent in ("*", "googlebot") for agent in agents) and any(
+            rule.strip() == "/" for rule in disallows
+        ):
+            return True
     return False
 
 
@@ -510,7 +537,7 @@ def _append_psi_unavailable(findings: list[dict[str, str]], reason: str) -> None
 def _calculate_score(findings: list[dict[str, str]]) -> int:
     scored = [f for f in findings if f["status"] != "INFO"]
     if not scored:
-        return 0
+        return 100
     points = 0.0
     for f in scored:
         if f["status"] == "PASS":
