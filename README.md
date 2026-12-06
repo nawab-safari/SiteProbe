@@ -1,93 +1,223 @@
-# SiteProbe
+# 🔎 SiteProbe
 
-Modular CLI website audit tool — SEO, security, performance, accessibility and content signals in one pass, with executive-ready HTML/PDF/JSON reports.
+<p align="center">
+  <strong>A modular CLI website audit tool — SEO, security, performance, and content insights in one pass.</strong>
+</p>
 
-- **Python 3.11+**, async `httpx`, `rich` terminal UI, `beautifulsoup4`, `dnspython`
-- Non-destructive: active tests are opt-in behind `--active`
-- Re-normalized executive weighting: **SEO 25% · Security 35% · Performance 20% · Accessibility 10% · Crawlability 10%**
+<p align="center">
+  <a href="https://github.com/nawab-safari/SiteProbe"><img alt="GitHub Repo" src="https://img.shields.io/badge/GitHub-SiteProbe-181717?logo=github"></a>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg">
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Cross--platform-success">
+</p>
 
-## Install
+SiteProbe turns a URL into an executive-ready audit directly from your terminal. Run the complete audit or choose only the modules you need, then export polished HTML, machine-readable JSON, and PDF reports.
+
+> [!IMPORTANT]
+> Only scan websites you own or have explicit permission to test. SiteProbe is an auditing tool and should be used responsibly.
+
+## ✨ Features
+
+- 🔍 **SEO analysis** — robots.txt, sitemap, meta/OG tags, headings, canonical, structured data, Core Web Vitals (PageSpeed Insights)
+- 🔐 **SSL/TLS inspection** — certificate validity, expiry, chain trust, TLS version, ciphers (verified probe with unverified fallback)
+- 🛡️ **Security headers** — CSP, HSTS (with `max-age` validation), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, information leakage
+- 🧪 **XSS & injection checks** — benign, opt-in active tests (`--active`) for reflected XSS, HTML injection, SQLi error markers, CRLF, open redirect, command injection
+- 🕷️ **Website crawling** — crawl map, broken-link table, asset size report, robots.txt respect, orphan pages (default max 100 pages, `--max-pages`)
+- ⚡ **Performance insights** — TTFB, page weight, render-blocking resources, lazy-loading, compression, cache headers, CDN detection, DNS timing
+- ♿ **Accessibility (WCAG 2.1)** — lang, labels, alt text, ARIA roles, contrast, tab order, focus visibility
+- 📊 **16 audit modules** — run everything or target specific modules
+- 📄 **Reports** — rich terminal output, HTML (Chart.js), JSON, and PDF (WeasyPrint with built-in minimal-PDF fallback)
+- 👔 **Executive (CEO) report** — weighted scores, A+…F grades, Google Indexability verdict, top-5 issues
+
+## 🚀 Quick Start
+
+### 1. Clone the repository
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r siteprobe/requirements.txt
+git clone https://github.com/nawab-safari/SiteProbe.git
+cd SiteProbe
 ```
 
-## Usage
+### 2. Create a virtual environment
 
 ```bash
-cd siteprobe
-python main.py --url https://example.com --full
-python main.py --url https://example.com --modules seo headers --format json
-python main.py --url https://example.com --full --active --format html pdf json terminal
+python -m venv .venv
 ```
 
-`--format` accepts `html json pdf terminal all` (default `all`). Reports are written to `siteprobe/reports/` (`report.html`, `report.json`, `report.pdf`).
+Activate it:
 
-## Modules
+```bash
+# Linux / macOS
+source .venv/bin/activate
 
-| Key | Module | What it checks |
-|-----|--------|----------------|
-| `seo` | SEO & Indexability | robots.txt, sitemap, meta/OG, headings, alt text, JSON-LD, viewport, hreflang, noindex, PSI |
-| `ssl` | SSL / TLS Security | HTTPS, cert validity/expiry, protocol & cipher strength, mixed content |
-| `headers` | HTTP Security Headers | CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy |
-| `xss` | XSS & Injection Scanner | Reflected payloads, CSP baseline, cookie flags, eval/document.write (active tests behind `--active`) |
-| `crawler` | Crawler & Broken Links | Crawl map, broken-link table, asset size report, robots.txt, redirect chains, orphans, duplicates (default max 100 pages, `--max-pages`, `--ignore-robots`) |
-| `performance` | Performance & Loading | TTFB, page weight, PSI, render-blocking, lazy-loading, compression, cache headers, CDN, DNS timing (`--psi-key` / `GOOGLE_PSI_KEY`) |
-| `accessibility` | Accessibility (WCAG 2.1) | lang attribute, form labels, image alt, inline contrast, ARIA roles, tab order, focus visibility, link/button names, table headers |
-| `dns-security` | DNS & Email Security | SPF, DMARC, DKIM (common selectors), MX, MTA-STS, TLS-RPT, DNSSEC |
-| `tech-fingerprint` | Technology Fingerprint | CMS/framework/server/runtime from headers, cookies, HTML; version leakage; known-EOL components |
-| `sensitive-files` | Sensitive File Exposure | Probes well-known paths (`.env`, `.git/HEAD`, `wp-config.php.bak`, `actuator/*`, …). **Only module sending beyond-page requests — requires `--active`** |
-| `cors` | CORS Audit | ACAO wildcard/reflection, credentials+ACAO, null origin, preflight (OPTIONS), `Vary: Origin` |
-| `content-quality` | Content Quality & Freshness | Thin content, readability (Flesch-Kincaid), freshness (dateModified/Last-Modified), paragraph length, lorem ipsum, title–body alignment, media richness |
-| `rich-results` | Rich Results Validator | JSON-LD syntax & required properties per schema.org `@type`, `@id` consistency, Open Graph, twitter:card, og:image |
-| `redirect-hygiene` | Redirect & URL Hygiene | Redirect chain length/loops (`resp.history`), HTTPS destination, canonical match, URL hygiene (default ports, index files, session IDs, casing) |
-| `favicon-pwa` | Favicon & PWA Readiness | Favicon, apple-touch-icon, web manifest (keys, 192/512 icons), theme-color, baseline installability |
-| `privacy-consent` | Privacy & Consent Signals | Cookie flags (Secure/HttpOnly/SameSite), tracker detection, CMP/consent banner, privacy-policy link, GPC |
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
 
-## Executive report (`ceo_report`)
+### 3. Install dependencies
 
-Runs automatically after the modules. Terminal summary, `reports/report.html` (Chart.js), `reports/report.json`, `reports/report.pdf` (WeasyPrint with built-in minimal-PDF fallback).
+```bash
+python -m pip install -r siteprobe/requirements.txt
+```
 
-- Weights re-normalized over the modules that actually ran
-- **Google Indexability verdict**: READY only when no blocking SEO issue (robots/sitemap/meta/viewport/canonical FAIL, or noindex WARN)
-- Top-5 critical issues (FAIL findings) and top-5 recommendations (WARN findings)
-- Grades A+ … F
+### 4. Run an audit
 
-## Safety
+```bash
+python siteprobe/main.py --url https://example.com --full
+```
 
-- Active injection tests and the sensitive-file probes run **only** with `--active`, and only against targets you are authorized to test. Payloads are benign markers, never destructive, and are stored in `siteprobe/payloads.json`.
+If no modules are specified, SiteProbe runs all available modules.
+
+```bash
+python siteprobe/main.py --url example.com
+```
+
+## 🧰 Usage
+
+```text
+usage: siteprobe [-h] --url URL [--full]
+                 [--modules {seo,ssl,headers,xss,crawler,performance,accessibility,dns-security,
+                  tech-fingerprint,sensitive-files,cors,content-quality,rich-results,
+                  redirect-hygiene,favicon-pwa,privacy-consent} ...]
+                 [--max-pages MAX_PAGES] [--timeout TIMEOUT] [--active]
+                 [--ignore-robots] [--psi-key PSI_KEY] [--skip-external] [-k]
+                 [--format {html,json,pdf,terminal,all} ...] [--open] [-v]
+```
+
+### Run specific modules
+
+```bash
+python siteprobe/main.py --url https://example.com --modules seo headers performance
+```
+
+### Limit crawler pages
+
+```bash
+python siteprobe/main.py --url https://example.com --modules crawler --max-pages 50
+```
+
+### Enable active (benign) injection tests
+
+```bash
+python siteprobe/main.py --url https://example.com --full --active
+```
+
+### Create reports in all formats
+
+```bash
+python siteprobe/main.py --url https://example.com --full --format all
+```
+
+### Enable verbose logging
+
+```bash
+python siteprobe/main.py --url https://example.com --full -v
+```
+
+### Command options
+
+| Option | Description | Default |
+|---|---|---:|
+| `--url` | Target website URL | Required |
+| `--full` | Run every audit module | Off |
+| `--modules` | Run selected modules | All |
+| `--active` | Enable active injection probes (benign markers; authorized targets only) | Off |
+| `--max-pages` | Maximum pages for the crawler | `100` |
+| `--ignore-robots` | Ignore robots.txt rules while crawling (authorized use only) | Off |
+| `--timeout` | HTTP timeout in seconds | `15.0` |
+| `--psi-key` | Google PageSpeed Insights API key (or `GOOGLE_PSI_KEY` env var) | — |
+| `--skip-external` | No third-party API calls (PSI, crt.sh); audit the target only | Off |
+| `-k`, `--insecure` | Do not verify the target's TLS certificate (testing only) | Off |
+| `--format` | Report format: `html`, `json`, `pdf`, `terminal`, or `all` | `all` |
+| `--open` | Open the HTML report in a browser after generation | Off |
+| `-v`, `--verbose` | Enable debug logging | Off |
+
+Exit codes: `0` success · `1` unexpected error · `2` configuration error · `130` interrupted.
+
+## 📦 Available Modules
+
+| Module | Purpose |
+|---|---|
+| `seo` | robots.txt, sitemap, meta/OG tags, headings, canonical, JSON-LD, viewport, hreflang, noindex, PSI |
+| `ssl` | HTTPS, certificate validity/expiry, chain trust, TLS version, ciphers, CT logs, OCSP |
+| `headers` | CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, leakage headers |
+| `xss` | CSP baseline, cookie flags, eval/document.write; reflected XSS & injection probes (behind `--active`) |
+| `crawler` | Crawl map, broken links, asset sizes, robots.txt, redirect chains, orphans, duplicates |
+| `performance` | TTFB, page weight, PSI/Core Web Vitals, render-blocking, lazy-loading, compression, CDN, DNS timing |
+| `accessibility` | lang, form labels, image alt, ARIA roles, contrast, tab order, focus visibility |
+| `dns-security` | SPF, DMARC, DKIM, MX, MTA-STS, TLS-RPT, DNSSEC |
+| `tech-fingerprint` | CMS/framework/server fingerprinting, version leakage, known-EOL components |
+| `sensitive-files` | Probes `.env`, `.git/HEAD`, `actuator/*`, … — only behind `--active` |
+| `cors` | ACAO wildcard/reflection, credentials+ACAO, null origin, preflight, `Vary: Origin` |
+| `content-quality` | Thin content, readability (Flesch–Kincaid), freshness, lorem ipsum, title–body alignment |
+| `rich-results` | JSON-LD syntax & required properties per schema.org `@type`, OG tags, twitter:card |
+| `redirect-hygiene` | Redirect chains/loops, HTTPS destination, canonical match, URL hygiene |
+| `favicon-pwa` | Favicon, apple-touch-icon, web manifest, theme-color, baseline installability |
+| `privacy-consent` | Cookie flags, tracker detection, CMP/consent banner, privacy-policy link, GPC |
+
+## 📊 Reports
+
+Reports are generated in:
+
+```text
+siteprobe/reports/
+```
+
+- `report.html` — interactive report (Chart.js)
+- `report.json` — automation-ready machine output
+- `report.pdf` — WeasyPrint output; falls back to a built-in minimal PDF generator when system Pango libraries are unavailable
+- `siteprobe.log` — detailed execution log
+
+## 👔 Executive report
+
+Runs automatically after the modules. Terminal summary, HTML, JSON, and PDF with:
+
+- **Weighted category scores** — SEO 25% · Security 35% · Performance 20% · Accessibility 10% · Crawlability 10% (re-normalized over the modules that ran)
+- **Grades A+ … F** and an overall score with a **Google Indexability verdict** (READY / NOT READY)
+- Top-5 critical issues (FAIL) and top-5 recommendations (WARN)
+
+## 🔒 Safety
+
+- Active injection tests and sensitive-file probes run **only** with `--active`, and only against targets you own or are authorized to test. Payloads are benign markers, never destructive, stored in `siteprobe/payloads.json`.
 - The crawler respects `robots.txt` by default (`--ignore-robots` to override).
-- `--skip-external` disables third-party API calls (Google PageSpeed Insights, crt.sh CT-log query); the audit then only contacts the target itself.
-- `-k` / `--insecure` disables TLS verification of the target's certificate — testing convenience only; the SSL module still reports certificate trust accurately.
+- `--skip-external` disables third-party API calls (Google PageSpeed Insights, crt.sh); the audit then only contacts the target.
+- `-k` / `--insecure` disables TLS verification of the target's certificate — testing only; the SSL module still reports certificate trust accurately.
 
-## Options worth knowing
+## 🗂️ Project Structure
 
-| Flag | Purpose |
-| --- | --- |
-| `--full` / `--modules` | Run everything, or a subset |
-| `--active` | Enable active (benign) injection probes |
-| `--max-pages N` | Crawler page cap (default 100) |
-| `--psi-key KEY` | Google PageSpeed Insights key (or `GOOGLE_PSI_KEY`) |
-| `--skip-external` | No third-party API calls |
-| `-k`, `--insecure` | Do not verify target TLS certificates |
-| `--format {html,json,pdf,terminal,all}` | Report formats (default `all`) |
+```text
+SiteProbe/
+├── siteprobe/
+│   ├── main.py             # CLI entry point (argparse) & orchestration
+│   ├── config.py           # Audit configuration
+│   ├── payloads.json       # benign active-test payload markers
+│   ├── requirements.txt    # Python dependencies
+│   ├── modules/            # one module per audit area (16 modules)
+│   ├── reports/            # generated reports + logs
+│   ├── scripts/            # supporting scripts
+│   └── utils/              # http client, logging, terminal output
+├── tests/                  # offline unit tests (pytest)
+├── .gitignore
+├── README.md
+├── LICENSE
+└── CONTRIBUTING.md
+```
 
-## Development
+## 🛠️ Development
 
-```sh
+```bash
 .venv/bin/python -m pytest tests/          # offline unit tests
-.venv/bin/python -m ruff check siteprobe   # lint (13 intentional BLE001 left)
+.venv/bin/python -m ruff check siteprobe   # lint (13 intentional BLE001 kept)
 ```
 
-## Project layout
+## 🤝 Contributing
 
-```
-siteprobe/
-├── main.py              # CLI entry (argparse) & orchestration
-├── config.py            # AuditConfig (timeout, max-pages, --active, psi key, …)
-├── payloads.json        # benign XSS test payloads
-├── modules/             # one module per file, all returning {module, score, status, findings, metrics}
-├── utils/               # http client, colors/console, logger
-└── reports/             # generated reports + logs
-```
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for setup instructions, coding conventions, and pull-request guidance.
+
+## 📄 License
+
+SiteProbe is licensed under the [MIT License](LICENSE).
+
+## ⚠️ Responsible Use
+
+Security checks can interact with external websites. Use the tool only on authorized targets, avoid abusive request rates, and follow applicable laws and policies.
