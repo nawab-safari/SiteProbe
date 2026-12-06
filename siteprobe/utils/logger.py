@@ -2,8 +2,8 @@
 
 import logging
 from pathlib import Path
-from rich.logging import RichHandler
 
+from rich.logging import RichHandler
 from utils.colors import console
 
 
@@ -23,15 +23,20 @@ def setup_logger(
         console=console,
         show_time=True,
         show_path=False,
-        markup=True,
+        markup=False,
         rich_tracebacks=True,
     )
     rich_handler.setLevel(logging.DEBUG if verbose else logging.WARNING)
     logger.addHandler(rich_handler)
 
     if log_file is not None:
-        log_file.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        except OSError as exc:
+            logger.warning("File logging disabled (%s): %s", log_file, exc)
+            logger.propagate = False
+            return logger
         file_handler.setLevel(logging.DEBUG)
         formatter = logging.Formatter(
             "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",

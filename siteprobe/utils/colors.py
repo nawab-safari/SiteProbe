@@ -1,8 +1,14 @@
 """Terminal color output and Rich UI helpers for SiteProbe."""
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.theme import Theme
+
+
+def esc(text: object) -> str:
+    """Escape Rich markup in untrusted (target- or server-controlled) strings."""
+    return escape(str(text))
 
 SITEPROBE_THEME = Theme(
     {
@@ -25,8 +31,8 @@ def print_banner(target_url: str, mode: str = "full") -> None:
     banner_text = (
         "[bold bright_cyan]SiteProbe[/bold bright_cyan] "
         "[muted]v1.0.0 — Modular Website Audit CLI[/muted]\n"
-        f"[info]Target:[/info] [bold white]{target_url}[/bold white]  "
-        f"[info]Mode:[/info] [accent]{mode.upper()}[/accent]"
+        f"[info]Target:[/info] [bold white]{esc(target_url)}[/bold white]  "
+        f"[info]Mode:[/info] [accent]{esc(mode.upper())}[/accent]"
     )
     console.print(
         Panel(
@@ -39,7 +45,7 @@ def print_banner(target_url: str, mode: str = "full") -> None:
 
 def print_section(title: str) -> None:
     """Print a styled section divider."""
-    console.print(f"\n[header]━━━ {title} ━━━[/header]")
+    console.print(f"\n[header]━━━ {esc(title)} ━━━[/header]")
 
 
 def status_badge(status: str) -> str:

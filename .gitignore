@@ -4,3 +4,4 @@ __pycache__/
 siteprobe/reports/*.html
 siteprobe/reports/*.json
 siteprobe/reports/*.log
+siteprobe/reports/*.pdf
