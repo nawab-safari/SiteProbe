@@ -25,7 +25,7 @@ def _resolve_txt(domain: str, name: str, lifetime: float = 5.0) -> list[str]:
         for rdata in answers:
             records.append("".join(part.decode() if isinstance(part, bytes) else str(part) for part in rdata.strings))
         return records
-    except Exception:
+    except Exception:  # noqa: BLE001 — audit modules must never crash
         return []
 
 
@@ -38,7 +38,7 @@ def _resolve_exists(domain: str, name: str, rtype: str, lifetime: float = 5.0) -
         resolver.timeout = lifetime
         resolver.resolve(name, rtype)
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 — audit modules must never crash
         return False
 
 

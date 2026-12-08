@@ -187,7 +187,7 @@ async def run(
                     "recommendation": "None.",
                 }
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — audit modules must never crash
         logger.debug("CORS preflight request failed: %s", exc)
         metrics["preflight_acao"] = "unavailable"
         findings.append(

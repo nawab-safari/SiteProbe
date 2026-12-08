@@ -91,7 +91,10 @@ async def run(
     sitemap_resp = await http.get(sitemap_url)
     if sitemap_resp.response is not None and sitemap_resp.response.status_code == 200:
         try:
-            root = ET.fromstring(sitemap_resp.response.text)
+            sitemap_text = sitemap_resp.response.text
+            if len(sitemap_text) > 2_000_000:  # guard against entity-amplification
+                raise ET.ParseError("sitemap.xml exceeds 2 MB limit")
+            root = ET.fromstring(sitemap_text)
             tag_name = root.tag.split("}")[-1].lower()
             valid_root = tag_name in ("urlset", "sitemapindex")
             metrics["has_sitemap_xml"] = True
@@ -463,7 +466,7 @@ async def run(
                     "recommendation": "Target LCP <= 2.5s, CLS <= 0.1, FID <= 100ms.",
                 }
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — audit modules must never crash
             logger.debug("PageSpeed parse error: %s", exc)
             _append_psi_unavailable(findings, "Failed to parse PageSpeed API response.")
     elif not getattr(config, "skip_external", False):

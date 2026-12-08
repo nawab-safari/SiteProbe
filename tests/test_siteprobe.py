@@ -5,15 +5,12 @@ robots.txt group semantics, date parsing, HTML-document sniffing,
 URL normalization, masking, and scoring semantics.
 """
 
-from datetime import UTC, datetime
 
 import pytest
-
 from config import AuditConfig, normalize_url
-from modules import content_quality, crawler, seo, sensitive_files, xss
+from modules import content_quality, crawler, sensitive_files, seo, xss
 from modules.ceo_report import _grade, _severity_rank
 from utils.colors import esc
-
 
 # --- URL normalization ------------------------------------------------------
 

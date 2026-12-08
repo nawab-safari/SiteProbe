@@ -25,7 +25,7 @@ SiteProbe turns a URL into an executive-ready audit directly from your terminal.
 - 🕷️ **Website crawling** — crawl map, broken-link table, asset size report, robots.txt respect, orphan pages (default max 100 pages, `--max-pages`)
 - ⚡ **Performance insights** — TTFB, page weight, render-blocking resources, lazy-loading, compression, cache headers, CDN detection, DNS timing
 - ♿ **Accessibility (WCAG 2.1)** — lang, labels, alt text, ARIA roles, contrast, tab order, focus visibility
-- 📊 **16 audit modules** — run everything or target specific modules
+- 📊 **26 audit modules** — run everything or target specific modules
 - 📄 **Reports** — rich terminal output, HTML (Chart.js), JSON, and PDF (WeasyPrint with built-in minimal-PDF fallback)
 - 👔 **Executive (CEO) report** — weighted scores, A+…F grades, Google Indexability verdict, top-5 issues
 
@@ -78,7 +78,8 @@ python siteprobe/main.py --url example.com
 usage: siteprobe [-h] --url URL [--full]
                  [--modules {seo,ssl,headers,xss,crawler,performance,accessibility,dns-security,
                   tech-fingerprint,sensitive-files,cors,content-quality,rich-results,
-                  redirect-hygiene,favicon-pwa,privacy-consent} ...]
+                  redirect-hygiene,favicon-pwa,privacy-consent,csp,html-quality,sri,
+                  securitytxt,js-cve,cookies,rdap,api-surface,i18n,transport} ...]
                  [--max-pages MAX_PAGES] [--timeout TIMEOUT] [--active]
                  [--ignore-robots] [--psi-key PSI_KEY] [--skip-external] [-k]
                  [--format {html,json,pdf,terminal,all} ...] [--open] [-v]
@@ -126,7 +127,7 @@ python siteprobe/main.py --url https://example.com --full -v
 | `--ignore-robots` | Ignore robots.txt rules while crawling (authorized use only) | Off |
 | `--timeout` | HTTP timeout in seconds | `15.0` |
 | `--psi-key` | Google PageSpeed Insights API key (or `GOOGLE_PSI_KEY` env var) | — |
-| `--skip-external` | No third-party API calls (PSI, crt.sh); audit the target only | Off |
+| `--skip-external` | No third-party API calls (PSI, crt.sh, RDAP, hreflang return-link checks); audit the target only | Off |
 | `-k`, `--insecure` | Do not verify the target's TLS certificate (testing only) | Off |
 | `--format` | Report format: `html`, `json`, `pdf`, `terminal`, or `all` | `all` |
 | `--open` | Open the HTML report in a browser after generation | Off |
@@ -154,6 +155,16 @@ Exit codes: `0` success · `1` unexpected error · `2` configuration error · `1
 | `redirect-hygiene` | Redirect chains/loops, HTTPS destination, canonical match, URL hygiene |
 | `favicon-pwa` | Favicon, apple-touch-icon, web manifest, theme-color, baseline installability |
 | `privacy-consent` | Cookie flags, tracker detection, CMP/consent banner, privacy-policy link, GPC |
+| `csp` | CSP deep analysis: delivery, default-src, unsafe-inline/eval, object-src, base-uri, frame-ancestors, reporting |
+| `html-quality` | Duplicate IDs/attributes, deprecated elements, inline handlers, inline styles, charset declaration |
+| `sri` | Subresource Integrity for cross-origin scripts/styles (missing, weak sha256, CORS attribute, coverage %) |
+| `securitytxt` | RFC 9116 deep validation: presence, Contact/Expires validity, Canonical match, PGP signature, field hygiene |
+| `js-cve` | Known-vulnerable client-side JS libraries (retire.js-style signatures) in scripts, inline code, and HTML comments |
+| `cookies` | Secure/HttpOnly/SameSite coverage, SameSite=None without Secure, auth-cookie hardening, Domain scope, `__Host-` prefixes |
+| `rdap` | RDAP registration intel: age, expiry, registrar, DNSSEC delegation, status (external call; `--skip-external` to disable) |
+| `api-surface` | OpenAPI/Swagger exposure at common paths, GraphQL endpoint + introspection probe (introspection only with `--active`) |
+| `i18n` | `html lang`, Content-Language, hreflang validity/x-default/self-reference/return-links (external fetch, `--skip-external` disables), RTL `dir` |
+| `transport` | HTTP version negotiation (h2 ALPN if `h2` installed), Alt-Svc HTTP/3 advertisement, Server version disclosure, Server-Timing leakage |
 
 ## 📊 Reports
 
@@ -180,7 +191,7 @@ Runs automatically after the modules. Terminal summary, HTML, JSON, and PDF with
 
 - Active injection tests and sensitive-file probes run **only** with `--active`, and only against targets you own or are authorized to test. Payloads are benign markers, never destructive, stored in `siteprobe/payloads.json`.
 - The crawler respects `robots.txt` by default (`--ignore-robots` to override).
-- `--skip-external` disables third-party API calls (Google PageSpeed Insights, crt.sh); the audit then only contacts the target.
+- `--skip-external` disables third-party API calls (Google PageSpeed Insights, crt.sh, RDAP registration lookup, hreflang return-link fetches); the audit then only contacts the target.
 - `-k` / `--insecure` disables TLS verification of the target's certificate — testing only; the SSL module still reports certificate trust accurately.
 
 ## 🗂️ Project Structure
@@ -192,7 +203,7 @@ SiteProbe/
 │   ├── config.py           # Audit configuration
 │   ├── payloads.json       # benign active-test payload markers
 │   ├── requirements.txt    # Python dependencies
-│   ├── modules/            # one module per audit area (16 modules)
+│   ├── modules/            # one module per audit area (26 modules)
 │   ├── reports/            # generated reports + logs
 │   ├── scripts/            # supporting scripts
 │   └── utils/              # http client, logging, terminal output
@@ -207,7 +218,7 @@ SiteProbe/
 
 ```bash
 .venv/bin/python -m pytest tests/          # offline unit tests
-.venv/bin/python -m ruff check siteprobe   # lint (13 intentional BLE001 kept)
+.venv/bin/python -m ruff check .           # lint (BLE001 sites are intentional never-crash guards, annotated noqa)
 ```
 
 ## 🤝 Contributing
