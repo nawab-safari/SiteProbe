@@ -144,7 +144,7 @@ async def run(
         tls_info = await asyncio.to_thread(
             _inspect_tls_with_cryptography, hostname, port, config.timeout, verify=True
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — audit modules must never crash
         trust_error = exc
         logger.error("TLS verification failed for %s: %s", hostname, exc)
         try:
@@ -152,7 +152,7 @@ async def run(
                 _inspect_tls_with_cryptography, hostname, port, config.timeout, verify=False
             )
             logger.info("Unverified TLS probe succeeded for %s (cert details available)", hostname)
-        except Exception as exc2:
+        except Exception as exc2:  # noqa: BLE001 — audit modules must never crash
             logger.error("TLS handshake failed entirely for %s: %s", hostname, exc2)
             tls_info = None
 
@@ -425,7 +425,7 @@ async def run(
                     "recommendation": "Review CT logs periodically for unexpected certificates.",
                 }
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 — audit modules must never crash
             findings.append(
                 {
                     "check": "8. Certificate Transparency",

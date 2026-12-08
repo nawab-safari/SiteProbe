@@ -19,21 +19,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import AuditConfig
 from modules import (
     accessibility,
+    api_surface,
     ceo_report,
     content_quality,
+    cookies,
     cors,
     crawler,
+    csp,
     dns_security,
     favicon_pwa,
     headers,
+    html_quality,
+    i18n,
+    js_cve,
     performance,
     privacy_consent,
+    rdap,
     redirect_hygiene,
     rich_results,
+    securitytxt,
     sensitive_files,
     seo,
+    sri,
     ssl,
     tech_fingerprint,
+    transport,
     xss,
 )
 from utils.colors import console, esc, print_banner, print_section, status_badge
@@ -60,6 +70,16 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "redirect-hygiene": "Redirect & URL Hygiene",
     "favicon-pwa": "Favicon & PWA Readiness",
     "privacy-consent": "Privacy & Consent Signals",
+    "csp": "CSP Deep Analyzer",
+    "html-quality": "HTML Quality & Standards",
+    "sri": "Subresource Integrity",
+    "securitytxt": "security.txt (RFC 9116)",
+    "js-cve": "Client-Side JS Library CVEs",
+    "cookies": "Cookie & Session Security",
+    "rdap": "RDAP Domain Intelligence",
+    "api-surface": "API Surface Recon",
+    "i18n": "Internationalization (i18n)",
+    "transport": "Transport & Protocols",
 }
 
 AVAILABLE_MODULES: dict[str, ModuleRunner] = {
@@ -79,6 +99,16 @@ AVAILABLE_MODULES: dict[str, ModuleRunner] = {
     "redirect-hygiene": redirect_hygiene.run,
     "favicon-pwa": favicon_pwa.run,
     "privacy-consent": privacy_consent.run,
+    "csp": csp.run,
+    "html-quality": html_quality.run,
+    "sri": sri.run,
+    "securitytxt": securitytxt.run,
+    "js-cve": js_cve.run,
+    "cookies": cookies.run,
+    "rdap": rdap.run,
+    "api-surface": api_surface.run,
+    "i18n": i18n.run,
+    "transport": transport.run,
 }
 
 
@@ -96,7 +126,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--full",
         action="store_true",
-        help="Run all audit modules (SEO, SSL, Headers, XSS, Crawler, Performance, Accessibility, DNS Security, Tech Fingerprint, Sensitive Files, CORS, Content Quality, Rich Results, Redirect Hygiene, Favicon/PWA, Privacy)",
+        help="Run all audit modules (SEO, SSL, Headers, XSS, Crawler, Performance, Accessibility, DNS Security, Tech Fingerprint, Sensitive Files, CORS, Content Quality, Rich Results, Redirect Hygiene, Favicon/PWA, Privacy, CSP, HTML Quality, SRI, security.txt, JS CVEs, Cookies, RDAP, API Surface, i18n, Transport)",
     )
     parser.add_argument(
         "--modules",
@@ -174,10 +204,10 @@ def _render_module_findings(result: dict[str, Any]) -> None:
 
     for item in result.get("findings", []):
         table.add_row(
-            esc(item["check"]),
-            status_badge(item["status"]),
-            esc(item["detail"]),
-            esc(item["recommendation"]),
+            esc(item.get("check", "Unknown check")),
+            status_badge(str(item.get("status", "INFO"))),
+            esc(item.get("detail", "")),
+            esc(item.get("recommendation", "")),
         )
     console.print(table)
 
@@ -391,7 +421,7 @@ async def run_audit(args: argparse.Namespace) -> int:
                 console.print(
                     "[warning]No browser available; open the HTML report manually.[/warning]"
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — audit modules must never crash
             console.print(f"[warning]Could not open browser: {esc(exc)}[/warning]")
 
     return 0

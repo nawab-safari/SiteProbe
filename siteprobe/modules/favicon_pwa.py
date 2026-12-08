@@ -93,7 +93,7 @@ async def run(
         if m_timed.response is not None and m_timed.response.status_code == 200:
             try:
                 manifest_json = m_timed.response.json()
-            except Exception:
+            except Exception:  # noqa: BLE001 — audit modules must never crash
                 try:
                     manifest_json = json.loads(m_timed.response.text)
                 except json.JSONDecodeError:

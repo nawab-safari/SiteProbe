@@ -54,6 +54,16 @@ def _short_module(name: str) -> str:
         ("redirect & url", "Redirect Hygiene"),
         ("favicon", "Favicon & PWA"),
         ("privacy", "Privacy"),
+        ("csp", "CSP"),
+        ("html quality", "HTML Quality"),
+        ("subresource integrity", "SRI"),
+        ("security.txt", "security.txt"),
+        ("client-side js", "JS CVEs"),
+        ("cookie", "Cookies"),
+        ("rdap", "RDAP"),
+        ("api surface", "API Surface"),
+        ("internationalization", "i18n"),
+        ("transport", "Transport"),
     ]
     lowered = name.lower()
     for prefix, short in mapping:
@@ -82,6 +92,7 @@ def _compute_summary(config: AuditConfig, results: list[dict[str, Any]]) -> dict
     content_quality = _find_module(results, "content quality")
     rich_results = _find_module(results, "rich results")
     favicon_pwa = _find_module(results, "favicon")
+    i18n = _find_module(results, "internationalization")
     ssl_ = _find_module(results, "ssl")
     headers = _find_module(results, "http security headers")
     xss = _find_module(results, "xss")
@@ -90,9 +101,18 @@ def _compute_summary(config: AuditConfig, results: list[dict[str, Any]]) -> dict
     sensitive_files = _find_module(results, "sensitive file")
     cors = _find_module(results, "cors audit")
     privacy_consent = _find_module(results, "privacy")
+    csp = _find_module(results, "csp")
+    sri = _find_module(results, "subresource integrity")
+    js_cve = _find_module(results, "client-side js")
+    cookies = _find_module(results, "cookie")
+    api_surface = _find_module(results, "api surface")
+    rdap = _find_module(results, "rdap")
+    transport = _find_module(results, "transport")
     accessibility = _find_module(results, "accessibility")
     crawler = _find_module(results, "crawler")
     redirect_hygiene = _find_module(results, "redirect & url")
+    securitytxt = _find_module(results, "security.txt")
+    html_quality = _find_module(results, "html quality")
     performance = _find_module(results, "performance")
 
     def _mean(modules: list[dict[str, Any] | None]) -> float | None:
@@ -100,15 +120,31 @@ def _compute_summary(config: AuditConfig, results: list[dict[str, Any]]) -> dict
         return round(sum(scores) / len(scores), 1) if scores else None
 
     category_scores: dict[str, float | None] = {}
-    category_scores["SEO"] = _mean([seo, content_quality, rich_results, favicon_pwa])
+    category_scores["SEO"] = _mean([seo, content_quality, rich_results, favicon_pwa, i18n])
     category_scores["Security"] = _mean(
-        [ssl_, headers, xss, dns_security, tech_fingerprint, sensitive_files, cors, privacy_consent]
+        [
+            ssl_,
+            headers,
+            xss,
+            dns_security,
+            tech_fingerprint,
+            sensitive_files,
+            cors,
+            privacy_consent,
+            csp,
+            sri,
+            js_cve,
+            cookies,
+            api_surface,
+            rdap,
+            transport,
+        ]
     )
     category_scores["Performance"] = float(performance["score"]) if performance else None
     category_scores["Accessibility"] = (
         float(accessibility["score"]) if accessibility else (_accessibility_score(seo) if seo else None)
     )
-    category_scores["Crawlability"] = _mean([crawler, redirect_hygiene])
+    category_scores["Crawlability"] = _mean([crawler, redirect_hygiene, securitytxt, html_quality])
 
     total_weight = sum(WEIGHTS[c] for c, s in category_scores.items() if s is not None)
     overall_score = (
@@ -331,7 +367,7 @@ def generate_report(
     if "html" in formats or "pdf" in formats:
         try:
             html_doc = _build_html(summary)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — audit modules must never crash
             console.print(f"[warning]HTML report build failed ({esc(exc)}); skipping HTML/PDF.[/warning]")
 
     if "html" in formats and html_doc is not None:
@@ -369,7 +405,7 @@ def _try_weasyprint(html_doc: str, path: Path) -> bool:
 
         HTML(string=html_doc, base_url=str(path.parent)).write_pdf(str(path))
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 — audit modules must never crash
         return False
 
 

@@ -96,8 +96,13 @@ def _robots_allows(url: str, rules: list[tuple[str, bool]]) -> bool:
     return allowed
 
 
+MAX_SITEMAP_BYTES = 2_000_000  # guard against entity-amplification / memory pressure
+
+
 def _extract_sitemap_urls(sitemap_text: str) -> list[str]:
     urls: list[str] = []
+    if len(sitemap_text) > MAX_SITEMAP_BYTES:
+        return urls
     try:
         root = ET.fromstring(sitemap_text)
     except ET.ParseError:

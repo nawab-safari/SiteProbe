@@ -150,7 +150,7 @@ async def run(
                 _add_check(findings, "3b. LCP Threshold", "FAIL", f"LCP {lcp} (poor >4.0s)", "Optimize the largest above-the-fold element: preload, compress, CDN, SSR.")
             if cls_num is not None and cls_num > 0.25:
                 _add_check(findings, "3c. CLS Threshold", "FAIL", f"CLS {cls_val} (poor >0.25)", "Set explicit width/height on media; avoid inserting content above existing nodes.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — audit modules must never crash
             logger.debug("PageSpeed parse error: %s", exc)
             _add_psi_unavailable(findings, f"Failed to parse PageSpeed response ({exc}).")
     elif not psi_skipped:
@@ -277,7 +277,7 @@ async def run(
         await asyncio.to_thread(dns.resolver.resolve, hostname, "A")
         dns_ms = (time.perf_counter() - start) * 1000.0
         metrics["dns_lookup_ms"] = round(dns_ms, 1)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — audit modules must never crash
         logger.debug("DNS lookup failed: %s", exc)
 
     if dns_ms is None:
